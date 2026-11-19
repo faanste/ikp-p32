@@ -1,0 +1,1 @@
+# IKP Projekat 32 - SCADA prozivka udaljenih stanica
