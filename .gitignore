@@ -1,0 +1,22 @@
+# Visual Studio
+.vs/
+Debug/
+Release/
+x64/
+x86/
+*.sdf
+*.VC.db
+*.VC.opendb
+*.ipch
+*.user
+*.suo
+*.pdb
+*.obj
+*.ilk
+# Alati / izlazi testova
+*.etl
+umdh_*.txt
+*.dmp
+*.blg
+*.7z
+*.zip
