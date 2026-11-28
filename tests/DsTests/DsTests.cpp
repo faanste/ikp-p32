@@ -1,20 +1,36 @@
-// DsTests.cpp : This file contains the 'main' function. Program execution begins and ends there.
-//
+#include "TestFramework.h"
+#include "Common/Sync.h"
+#include "Common/Thread.h"
+#include "Common/Time.h"
+#include "Common/Log.h"
 
-#include <iostream>
+static void SetEventFn(void* arg) { static_cast<Event*>(arg)->Set(); }
 
-int main()
-{
-    std::cout << "Hello World!\n";
+TEST(SemaphoreTimeout) {
+    Semaphore s(0);
+    uint64_t t0 = NowMonoMs();
+    ASSERT_TRUE(!s.Wait(50));
+    ASSERT_TRUE(NowMonoMs() - t0 >= 40);
+    s.Release(1);
+    ASSERT_TRUE(s.Wait(0));
 }
 
-// Run program: Ctrl + F5 or Debug > Start Without Debugging menu
-// Debug program: F5 or Debug > Start Debugging menu
+TEST(ThreadSetsEvent) {
+    Event e;
+    Thread t;
+    ASSERT_TRUE(t.Start(SetEventFn, &e));
+    ASSERT_TRUE(e.Wait(1000));
+    ASSERT_TRUE(t.Join(1000));
+}
 
-// Tips for Getting Started: 
-//   1. Use the Solution Explorer window to add/manage files
-//   2. Use the Team Explorer window to connect to source control
-//   3. Use the Output window to see build output and other messages
-//   4. Use the Error List window to view errors
-//   5. Go to Project > Add New Item to create new code files, or Project > Add Existing Item to add existing code files to the project
-//   6. In the future, to open this project again, go to File > Open > Project and select the .sln file
+TEST(UnixTimeIsSane) {
+    ASSERT_TRUE(NowUnixMs() > 1700000000000ULL);  // posle 2023.
+    Log("Log radi\n");
+}
+
+int main() {
+    RUN_TEST(SemaphoreTimeout);
+    RUN_TEST(ThreadSetsEvent);
+    RUN_TEST(UnixTimeIsSane);
+    return tf::FailedTests();
+}
