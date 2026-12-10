@@ -4,6 +4,12 @@
 #include "Common/Time.h"
 #include "Common/Log.h"
 
+// testovi struktura su u posebnim fajlovima
+void RunEventRingTests();
+void RunJobDequeTests();
+void RunHashMapTests();
+void RunLinkedListTests();
+
 static void SetEventFn(void* arg) { static_cast<Event*>(arg)->Set(); }
 
 TEST(SemaphoreTimeout) {
@@ -32,5 +38,12 @@ int main() {
     RUN_TEST(SemaphoreTimeout);
     RUN_TEST(ThreadSetsEvent);
     RUN_TEST(UnixTimeIsSane);
+
+    RunEventRingTests();
+    RunJobDequeTests();
+    RunHashMapTests();
+    RunLinkedListTests();
+
+    printf("Palih testova: %d\n", tf::FailedTests());
     return tf::FailedTests();
 }

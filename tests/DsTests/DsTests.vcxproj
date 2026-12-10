@@ -130,6 +130,10 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="DsTests.cpp" />
+    <ClCompile Include="EventRingTests.cpp" />
+    <ClCompile Include="HashMapTests.cpp" />
+    <ClCompile Include="JobDequeTests.cpp" />
+    <ClCompile Include="LinkedListTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Common\Common.vcxproj">
