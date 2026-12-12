@@ -127,6 +127,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="MsgIOTests.cpp" />
+    <ClCompile Include="NetTests.cpp" />
+    <ClCompile Include="ProtocolTests.cpp" />
     <ClCompile Include="ProtoTests.cpp" />
   </ItemGroup>
   <ItemGroup>
