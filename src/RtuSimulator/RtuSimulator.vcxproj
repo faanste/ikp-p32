@@ -130,6 +130,10 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="RtuSimulator.cpp" />
+    <ClCompile Include="Options.cpp" />
+    <ClCompile Include="Rtu.cpp" />
+    <ClInclude Include="Options.h" />
+    <ClInclude Include="Rtu.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Common\Common.vcxproj">
