@@ -22,8 +22,8 @@ void ByteWriter::PutU16(uint16_t v) {
         ok = false;
         return;
     }
-    buf[pos] = (uint8_t)(v & 0xFF);
-    buf[pos + 1] = (uint8_t)(v >> 8);
+    buf[pos] = (uint8_t)(v >> 8);       // najviši bajt ide prvi
+    buf[pos + 1] = (uint8_t)(v & 0xFF);
     pos += 2;
 }
 
@@ -33,8 +33,7 @@ void ByteWriter::PutU32(uint32_t v) {
         return;
     }
     for (int i = 0; i < 4; i++) {
-        buf[pos + i] = (uint8_t)(v & 0xFF);  // najnizi bajt ide prvi
-        v = v >> 8;
+        buf[pos + i] = (uint8_t)((v >> (8 * (3 - i))) & 0xFF);  // najviši bajt prvi
     }
     pos += 4;
 }
@@ -45,8 +44,7 @@ void ByteWriter::PutU64(uint64_t v) {
         return;
     }
     for (int i = 0; i < 8; i++) {
-        buf[pos + i] = (uint8_t)(v & 0xFF);
-        v = v >> 8;
+        buf[pos + i] = (uint8_t)((v >> (8 * (7 - i))) & 0xFF);
     }
     pos += 8;
 }
@@ -84,7 +82,7 @@ uint16_t ByteReader::GetU16() {
         ok = false;
         return 0;
     }
-    uint16_t v = (uint16_t)(buf[pos] | (buf[pos + 1] << 8));
+    uint16_t v = (uint16_t)((buf[pos] << 8) | buf[pos + 1]);
     pos += 2;
     return v;
 }
@@ -95,8 +93,8 @@ uint32_t ByteReader::GetU32() {
         return 0;
     }
     uint32_t v = 0;
-    for (int i = 3; i >= 0; i--) {
-        v = (v << 8) | buf[pos + i];  // krecemo od najviseg bajta
+    for (int i = 0; i < 4; i++) {
+        v = (v << 8) | buf[pos + i];  // kreæemo od najvišeg bajta
     }
     pos += 4;
     return v;
@@ -108,7 +106,7 @@ uint64_t ByteReader::GetU64() {
         return 0;
     }
     uint64_t v = 0;
-    for (int i = 7; i >= 0; i--) {
+    for (int i = 0; i < 8; i++) {
         v = (v << 8) | buf[pos + i];
     }
     pos += 8;

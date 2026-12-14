@@ -30,11 +30,11 @@ bool Rtu::InvariantLocked() { return generated == acked + lost + superseded + ri
 void Rtu::GeneratorEntry(void* p) { ((Rtu*)p)->Generator(); }
 void Rtu::ServerEntry(void* p) { ((Rtu*)p)->Server(); }
 void Rtu::Generator() {
-    uint64_t previous = NowMonoMs(); double budget = 0.0; uint32_t pointN = cfg.analogCount + cfg.digitalCount;
+    uint64_t previous = NowMonoMs(); const uint64_t startMs = previous; double budget = 0.0; uint32_t pointN = cfg.analogCount + cfg.digitalCount;
     while (!shutdown.Wait(10)) {
         uint64_t now = NowMonoMs(), elapsed = now - previous; previous = now;
         uint32_t rate = cfg.rate;
-        if (cfg.burst && (now / 20000u) % 1u == 0 && now % 20000u < 2000u) rate *= cfg.burst;
+        if (cfg.burst && (now - startMs) % 20000u < 2000u) rate *= cfg.burst;
         budget += (double)rate * elapsed / 1000.0;
         uint32_t n = (uint32_t)budget; if (n > rate) n = rate; budget -= n;
         if (!pointN || !n) continue;

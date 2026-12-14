@@ -41,19 +41,19 @@ static PointRecord g_points[500];
 static PointRecord g_pointsOut[500];
 static uint8_t g_buf[MAX_PAYLOAD];
 
-TEST(Byte_LittleEndian) {
+TEST(Byte_BigEndian) {
     uint8_t b[8];
     ByteWriter w(b, 8);
     w.PutU32(0x01020304);
     w.PutU16(0x0A0B);
     ASSERT_TRUE(w.Ok());
     ASSERT_EQ(w.Size(), 6);
-    ASSERT_EQ(b[0], 0x04);
-    ASSERT_EQ(b[1], 0x03);
-    ASSERT_EQ(b[2], 0x02);
-    ASSERT_EQ(b[3], 0x01);
-    ASSERT_EQ(b[4], 0x0B);
-    ASSERT_EQ(b[5], 0x0A);
+    ASSERT_EQ(b[0], 0x01);
+    ASSERT_EQ(b[1], 0x02);
+    ASSERT_EQ(b[2], 0x03);
+    ASSERT_EQ(b[3], 0x04);
+    ASSERT_EQ(b[4], 0x0A);
+    ASSERT_EQ(b[5], 0x0B);
 }
 
 TEST(Byte_RoundTrip) {
@@ -115,16 +115,16 @@ TEST(Proto_HeaderKnownBytes) {
     EncodeHeader(h, b);
     ASSERT_EQ(b[0], 0x81);
     ASSERT_EQ(b[1], 0x03);
-    ASSERT_EQ(b[2], 0x02);  // rtu_id, nizi bajt prvi
-    ASSERT_EQ(b[3], 0x01);
-    ASSERT_EQ(b[4], 0x04);  // msg_seq = 04 03 02 01
-    ASSERT_EQ(b[5], 0x03);
-    ASSERT_EQ(b[6], 0x02);
-    ASSERT_EQ(b[7], 0x01);
-    ASSERT_EQ(b[8], 26);    // length
+    ASSERT_EQ(b[2], 0x01);  // rtu_id, viši bajt prvi
+    ASSERT_EQ(b[3], 0x02);
+    ASSERT_EQ(b[4], 0x01);  // msg_seq = 01 02 03 04
+    ASSERT_EQ(b[5], 0x02);
+    ASSERT_EQ(b[6], 0x03);
+    ASSERT_EQ(b[7], 0x04);
+    ASSERT_EQ(b[8], 0);     // length = 26
     ASSERT_EQ(b[9], 0);
     ASSERT_EQ(b[10], 0);
-    ASSERT_EQ(b[11], 0);
+    ASSERT_EQ(b[11], 26);
 }
 
 TEST(Proto_HeaderRoundTrip) {
@@ -241,11 +241,11 @@ TEST(Proto_RejectCountMismatch) {
     uint32_t n = EncodeEventResp(0, g_events, 3, g_buf, MAX_PAYLOAD);
     uint32_t lost;
     uint16_t got;
-    g_buf[4] = 4;  // count kaze 4, a u payload-u su 3 dogadjaja
+    g_buf[5] = 4;  // count kaze 4, a u payload-u su 3 dogadjaja
     ASSERT_TRUE(!DecodeEventResp(g_buf, n, &lost, g_eventsOut, 500, &got));
-    g_buf[4] = 2;  // count kaze 2, a payload je duzi
+    g_buf[5] = 2;  // count kaze 2, a payload je duzi
     ASSERT_TRUE(!DecodeEventResp(g_buf, n, &lost, g_eventsOut, 500, &got));
-    g_buf[4] = 3;  // ispravno, ali u izlaz staju samo 2
+    g_buf[5] = 3;  // ispravno, ali u izlaz staju samo 2
     ASSERT_TRUE(!DecodeEventResp(g_buf, n, &lost, g_eventsOut, 2, &got));
     ASSERT_TRUE(DecodeEventResp(g_buf, n, &lost, g_eventsOut, 3, &got));
 }
@@ -257,7 +257,7 @@ TEST(Proto_EncodeNoRoom) {
 }
 
 void RunProtocolTests() {
-    RUN_TEST(Byte_LittleEndian);
+    RUN_TEST(Byte_BigEndian);
     RUN_TEST(Byte_RoundTrip);
     RUN_TEST(Byte_PastEnd);
     RUN_TEST(Proto_Sizes);

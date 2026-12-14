@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// Upisuje brojeve u niz bajtova, little-endian (prvo najnizi bajt).
+// Upisuje brojeve u niz bajtova, big-endian (prvo najvisi bajt).
 // Ako nema mesta, nista ne upisuje i Ok() postaje false.
 class ByteWriter {
 public:
@@ -23,7 +23,7 @@ private:
     bool ok;
 };
 
-// Cita brojeve iz niza bajtova, little-endian.
+// Cita brojeve iz niza bajtova, big-endian.
 // Ako nema dovoljno bajtova, vraca 0 i Ok() postaje false.
 class ByteReader {
 public:
