@@ -129,6 +129,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Master.cpp" />
+    <ClCompile Include="MasterOptions.cpp" />
+    <ClCompile Include="RtuState.cpp" />
     <ClCompile Include="ScadaServer.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -144,6 +147,11 @@
     <ProjectReference Include="..\Protocol\Protocol.vcxproj">
       <Project>{b372914f-3cee-4737-b1d9-dddeed10885a}</Project>
     </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Master.h" />
+    <ClInclude Include="MasterOptions.h" />
+    <ClInclude Include="RtuState.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
