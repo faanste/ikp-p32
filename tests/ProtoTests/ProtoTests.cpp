@@ -6,6 +6,7 @@
 void RunProtocolTests();
 void RunNetTests();
 void RunMsgIOTests();
+void RunOperatorTests();
 
 int main() {
     WsaInit wsa;  // Winsock mora da se pokrene pre prvog soketa
@@ -17,6 +18,7 @@ int main() {
     RunProtocolTests();
     RunNetTests();
     RunMsgIOTests();
+    RunOperatorTests();
 
     printf("Palih testova: %d\n", tf::FailedTests());
     return tf::FailedTests();

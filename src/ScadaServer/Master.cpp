@@ -59,6 +59,7 @@ Master::Master(const MasterOptions& options, Event& shutdownEvent)
     startMs = 0;
     lastReceivedTotal = 0;
     threadsHung = false;
+    operatorServer = new OperatorServer(opt, all, shutdown);
 }
 
 Master::~Master() {
@@ -67,6 +68,7 @@ Master::~Master() {
         Log("Master: neke niti nisu zavrsile, objekti se ne brisu.\n");
         return;
     }
+    delete operatorServer;   // pre RTU objekata, jer ih koristi
     for (uint32_t i = 0; i < opt.rtuCount; ++i) {
         map.Remove(all[i]->id);
         delete all[i];
@@ -117,6 +119,7 @@ bool Master::Start() {
         Log("Master: ne mogu da pokrenem TI\n");
         return false;
     }
+    if (!operatorServer->Start()) return false;
 
     Log("Master: %u RTU-ova (%s:%u..%u, ID %u..%u), %u TW, event %u ms, integrity %u ms, timeout %u ms\n",
         opt.rtuCount, opt.rtuHost, opt.rtuBasePort, opt.rtuBasePort + opt.rtuCount - 1,
@@ -148,13 +151,15 @@ bool Master::Stop() {
         Log("Gasenje: TI nije zavrsila\n");
         ok = false;
     }
+    // 4. TK i TN, pa zatvaranje veza ka operaterima
+    if (!operatorServer->Stop(Remaining(t0, STOP_TIMEOUT_MS))) ok = false;
 
     if (!ok) {
         threadsHung = true;
         return false;
     }
 
-    // 4. Sve niti su zavrsile, pa veze sme da zatvori main
+    // 5. Sve niti su zavrsile, pa veze sme da zatvori main
     for (uint32_t i = 0; i < opt.rtuCount; ++i) {
         if (all[i]->conn.IsOpen()) {
             all[i]->conn.Close();

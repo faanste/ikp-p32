@@ -31,6 +31,8 @@ public:
     NetResult WaitReadable(uint32_t timeoutMs);
 
     void SetNoDelay();  // iskljucuje Nagle, male poruke idu odmah
+    void SetSendTimeout(uint32_t timeoutMs);  // send ceka najvise ovoliko (SO_SNDTIMEO)
+    void SetSendBuffer(uint32_t bytes);       // velicina bafera za slanje (SO_SNDBUF)
     void Shutdown();    // javlja drugoj strani da vise ne saljemo
     void Close();       // zatvara soket
     bool IsOpen();

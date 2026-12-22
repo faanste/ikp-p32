@@ -43,6 +43,15 @@ void TcpConnection::SetNoDelay() {
     setsockopt((SOCKET)sock, IPPROTO_TCP, TCP_NODELAY, (const char*)&on, (int)sizeof(on));
 }
 
+void TcpConnection::SetSendTimeout(uint32_t timeoutMs) {
+    DWORD ms = timeoutMs;
+    setsockopt((SOCKET)sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&ms, (int)sizeof(ms));
+}
+void TcpConnection::SetSendBuffer(uint32_t bytes) {
+    int n = (int)bytes;
+    setsockopt((SOCKET)sock, SOL_SOCKET, SO_SNDBUF, (const char*)&n, (int)sizeof(n));
+}
+
 NetResult TcpConnection::Connect(const char* host, uint16_t port, uint32_t timeoutMs) {
     Close();
 

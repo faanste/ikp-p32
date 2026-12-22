@@ -3,7 +3,9 @@
 
 bool IsKnownType(uint8_t type) {
     return type == MSG_EVENT_REQ || type == MSG_INTEGRITY_REQ || type == MSG_ACK ||
-        type == MSG_EVENT_RESP || type == MSG_INTEGRITY_RESP;
+        type == MSG_EVENT_RESP || type == MSG_INTEGRITY_RESP ||
+        type == MSG_OP_HELLO || type == MSG_OP_SNAPSHOT ||
+        type == MSG_OP_CHANGES || type == MSG_OP_RTU_STATUS;
 }
 
 void EncodeHeader(MsgHeader h, uint8_t* out) {
@@ -132,5 +134,71 @@ bool DecodeIntegrityResp(const uint8_t* in, uint32_t len, uint32_t* snapSeq,
         points[i] = ReadPoint(r);
     }
     *count = n;
+    return r.Ok();
+}
+// ------------------------------------------------------------------------
+// Poruke za operatere (Faza 7)
+// ------------------------------------------------------------------------
+uint32_t EncodeOpSnapshot(bool online, const PointRecord* points, uint16_t count,
+    uint8_t* out, uint32_t cap) {
+    ByteWriter w(out, cap);
+    w.PutU8(online ? 1 : 0);
+    w.PutU16(count);
+    for (uint16_t i = 0; i < count; i++) {
+        WritePoint(w, points[i]);
+    }
+    if (!w.Ok()) return 0;
+    return w.Size();
+}
+uint32_t EncodeOpChanges(const ChangeRecord* changes, uint16_t count,
+    uint8_t* out, uint32_t cap) {
+    ByteWriter w(out, cap);
+    w.PutU16(count);
+    for (uint16_t i = 0; i < count; i++) {
+        w.PutU16(changes[i].rtuId);
+        WritePoint(w, changes[i].point);
+    }
+    if (!w.Ok()) return 0;
+    return w.Size();
+}
+uint32_t EncodeOpRtuStatus(bool online, uint8_t* out, uint32_t cap) {
+    ByteWriter w(out, cap);
+    w.PutU8(online ? 1 : 0);
+    if (!w.Ok()) return 0;
+    return w.Size();
+}
+bool DecodeOpSnapshot(const uint8_t* in, uint32_t len, bool* online,
+    PointRecord* points, uint16_t maxCount, uint16_t* count) {
+    ByteReader r(in, len);
+    *online = r.GetU8() != 0;
+    uint16_t n = r.GetU16();
+    if (!r.Ok()) return false;                                 // krace od 3 B
+
+    if (len != SNAP_START_SIZE + n * POINT_SIZE) return false; // count se ne slaze sa length
+    if (n > maxCount) return false;                            // nema mesta u points
+    for (uint16_t i = 0; i < n; i++) {
+        points[i] = ReadPoint(r);
+    }
+    *count = n;
+    return r.Ok();
+}
+bool DecodeOpChanges(const uint8_t* in, uint32_t len,
+    ChangeRecord* changes, uint16_t maxCount, uint16_t* count) {
+    ByteReader r(in, len);
+    uint16_t n = r.GetU16();
+    if (!r.Ok()) return false;
+    if (len != 2 + n * CHANGE_SIZE) return false;
+    if (n > maxCount) return false;
+    for (uint16_t i = 0; i < n; i++) {
+        changes[i].rtuId = r.GetU16();
+        changes[i].point = ReadPoint(r);
+    }
+    *count = n;
+    return r.Ok();
+}
+bool DecodeOpRtuStatus(const uint8_t* in, uint32_t len, bool* online) {
+    if (len != 1) return false;
+    ByteReader r(in, len);
+    *online = r.GetU8() != 0;
     return r.Ok();
 }

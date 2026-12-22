@@ -75,5 +75,6 @@ bool ParseMasterOptions(int argc, char** argv, MasterOptions* o) {
     if (o->workers < 1 || o->workers > 64) return false;
     if (o->eventMs < 10 || o->integrityMs < 100 || o->timeoutMs < 100) return false;
     if (o->opPort < 1 || o->opPort > 65535) return false;
+    if (o->maxOperators < 1 || o->maxOperators > 64) return false;
     return true;
 }

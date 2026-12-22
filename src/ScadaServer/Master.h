@@ -8,9 +8,11 @@
 #include "Protocol/Messages.h"
 #include "MasterOptions.h"
 #include "RtuState.h"
+#include "OperatorServer.h"
 
 // Master: proziva K RTU-ova (plan, Faza 6).
-// Niti: TR (tajmer), W x TW (radne niti), TI (ispis). Ukupno sa main-om W + 3.
+// Niti: TR (tajmer), W x TW (radne niti), TI (ispis), TK i TN (operateri, Faza 7).
+// Ukupno sa main-om W + 5.
 class Master {
 public:
     // Pravi K RtuState objekata, mapu i red poslova. Niti jos ne radi.
@@ -75,6 +77,7 @@ private:
     uint32_t workersStarted;
     Thread timerThread;
     Thread printerThread;
+    OperatorServer* operatorServer;   // niti TK i TN (Faza 7)
     MasterPoint* printPoints;     // bafer za TI, kopija tacaka jednog RTU-a
     uint64_t startMs;
     uint64_t lastReceivedTotal;   // za racunanje dogadjaja u sekundi (samo TI)

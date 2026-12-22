@@ -133,6 +133,10 @@
     <ClCompile Include="MasterOptions.cpp" />
     <ClCompile Include="RtuState.cpp" />
     <ClCompile Include="ScadaServer.cpp" />
+    <ClCompile Include="OperatorServer.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="OperatorServer.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Common\Common.vcxproj">

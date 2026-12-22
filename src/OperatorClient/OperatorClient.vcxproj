@@ -130,6 +130,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="OperatorClient.cpp" />
+    <ClCompile Include="ClientOptions.cpp" />
+    <ClCompile Include="Client.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ClientOptions.h" />
+    <ClInclude Include="Client.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Common\Common.vcxproj">
@@ -137,6 +143,9 @@
     </ProjectReference>
     <ProjectReference Include="..\Net\Net.vcxproj">
       <Project>{01a21ee2-7ea3-4096-94b9-f7527d0d03ea}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\DataStructures\DataStructures.vcxproj">
+      <Project>{6e98c1f1-d888-4f11-9966-e1964604964c}</Project>
     </ProjectReference>
     <ProjectReference Include="..\Protocol\Protocol.vcxproj">
       <Project>{b372914f-3cee-4737-b1d9-dddeed10885a}</Project>
