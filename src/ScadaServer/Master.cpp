@@ -65,7 +65,7 @@ Master::Master(const MasterOptions& options, Event& shutdownEvent)
 Master::~Master() {
     if (threadsHung) {
         // Neka nit jos radi i koristi ove objekte; bolje curenje nego pad.
-        Log("Master: neke niti nisu zavrsile, objekti se ne brisu.\n");
+        LogColor(LOG_RED, "Master: neke niti nisu zavrsile, objekti se ne brisu.\n");
         return;
     }
     delete operatorServer;   // pre RTU objekata, jer ih koristi
@@ -106,22 +106,22 @@ bool Master::Start() {
 
     for (uint32_t i = 0; i < opt.workers; ++i) {
         if (!workers[i].thread.Start(WorkerEntry, &workers[i])) {
-            Log("Master: ne mogu da pokrenem TW %u\n", i);
+            LogColor(LOG_RED, "Master: ne mogu da pokrenem TW %u\n", i);
             return false;
         }
         workersStarted++;
     }
     if (!timerThread.Start(TimerEntry, this)) {
-        Log("Master: ne mogu da pokrenem TR\n");
+        LogColor(LOG_RED, "Master: ne mogu da pokrenem TR\n");
         return false;
     }
     if (!printerThread.Start(PrinterEntry, this)) {
-        Log("Master: ne mogu da pokrenem TI\n");
+        LogColor(LOG_RED, "Master: ne mogu da pokrenem TI\n");
         return false;
     }
     if (!operatorServer->Start()) return false;
 
-    Log("Master: %u RTU-ova (%s:%u..%u, ID %u..%u), %u TW, event %u ms, integrity %u ms, timeout %u ms\n",
+    LogColor(LOG_CYAN, "Master: %u RTU-ova (%s:%u..%u, ID %u..%u), %u TW, event %u ms, integrity %u ms, timeout %u ms\n",
         opt.rtuCount, opt.rtuHost, opt.rtuBasePort, opt.rtuBasePort + opt.rtuCount - 1,
         opt.firstId, opt.firstId + opt.rtuCount - 1, opt.workers,
         opt.eventMs, opt.integrityMs, opt.timeoutMs);
@@ -135,20 +135,20 @@ bool Master::Stop() {
 
     // 1. TR prestaje da puni red (<= 100 ms)
     if (!timerThread.Join(Remaining(t0, STOP_TIMEOUT_MS))) {
-        Log("Gasenje: TR nije zavrsila\n");
+        LogColor(LOG_RED, "Gasenje: TR nije zavrsila\n");
         ok = false;
     }
     // 2. Zatvaranje reda budi TW-ove koji cekaju u Pop
     queue.Close();
     for (uint32_t i = 0; i < workersStarted; ++i) {
         if (!workers[i].thread.Join(Remaining(t0, STOP_TIMEOUT_MS))) {
-            Log("Gasenje: TW %u nije zavrsila\n", i);
+            LogColor(LOG_RED, "Gasenje: TW %u nije zavrsila\n", i);
             ok = false;
         }
     }
     // 3. TI (<= 2 s)
     if (!printerThread.Join(Remaining(t0, STOP_TIMEOUT_MS))) {
-        Log("Gasenje: TI nije zavrsila\n");
+        LogColor(LOG_RED, "Gasenje: TI nije zavrsila\n");
         ok = false;
     }
     // 4. TK i TN, pa zatvaranje veza ka operaterima
@@ -166,7 +166,7 @@ bool Master::Stop() {
             Log("RTU %u: veza zatvorena (gasenje mastera)\n", all[i]->id);
         }
     }
-    Log("Gasenje: sve niti zavrsene za %llu ms\n", (unsigned long long)(NowMonoMs() - t0));
+    LogColor(LOG_GREEN, "Gasenje: sve niti zavrsene za %llu ms\n", NowMonoMs() - t0);
     return true;
 }
 
@@ -219,9 +219,10 @@ void Master::ScheduleRtu(RtuState* rtu, uint64_t now) {
     }
     // Log van lokota (pravilo 6.6). Ne bi smelo da se desi: kapacitet reda je K.
     if (pushFailed && !shutdown.Wait(0)) {
-        Log("UPOZORENJE: red poslova nije primio posao za RTU %u\n", rtu->id);
+        LogColor(LOG_YELLOW, "UPOZORENJE: red poslova nije primio posao za RTU %u\n", rtu->id);
     }
 }
+
 // ------------------------------------------------------------------------
 // TW - radne niti (6.4)
 // ------------------------------------------------------------------------
@@ -235,7 +236,7 @@ void Master::WorkerLoop(Worker* w) {
         }
         RtuState* rtu = map.Find(job.rtuId);   // mapa se ne menja posle starta
         if (rtu == NULL) {
-            Log("TW %u: posao za nepoznat RTU %u\n", w->index, job.rtuId);
+            LogColor(LOG_RED, "TW %u: posao za nepoznat RTU %u\n", w->index, job.rtuId);
             continue;
         }
         if (shutdown.Wait(0)) {
@@ -279,7 +280,7 @@ void Master::DoReconnect(Worker* w, RtuState* rtu) {
             rtu->backoffMs = rtu->backoffMs * 2 > MAX_BACKOFF_MS ? MAX_BACKOFF_MS : rtu->backoffMs * 2;
         }
         if (!opt.summary) {
-            Log("RTU %u: povezivanje na %s:%u nije uspelo (%s), novi pokusaj za %u ms\n",
+            LogColor(LOG_YELLOW, "RTU %u: povezivanje na %s:%u nije uspelo (%s), novi pokusaj za %u ms\n",
                 rtu->id, opt.rtuHost, rtu->port, r == NET_TIMEOUT ? "timeout" : "odbijeno", waitMs);
         }
         return;
@@ -292,7 +293,7 @@ void Master::DoReconnect(Worker* w, RtuState* rtu) {
         rtu->backoffMs = MIN_BACKOFF_MS;
         rtu->nextEventMs = now + opt.eventMs;
     }
-    Log("RTU %u ONLINE (%s:%u)\n", rtu->id, opt.rtuHost, rtu->port);
+    LogColor(LOG_GREEN, "RTU %u ONLINE (%s:%u)\n", rtu->id, opt.rtuHost, rtu->port);
 
     // P9: posle svakog povezivanja odmah integrity, u istom poslu.
     // Ovo resava i restart simulatora (seq krece od 1, a master ima stari lastSeq).
@@ -303,12 +304,7 @@ void Master::DoReconnect(Worker* w, RtuState* rtu) {
 // Vraca true ako je stigao ispravan odgovor. Kod greske je RTU vec OFFLINE.
 // Vraca false i kad je pocelo gasenje (tada RTU ostaje kakav jeste).
 bool Master::Request(Worker* w, RtuState* rtu, uint8_t reqType, uint8_t respType, MsgHeader* resp) {
-    MsgHeader h;
-    h.type = reqType;
-    h.flags = 0;
-    h.rtuId = rtu->id;
-    h.msgSeq = ++rtu->msgSeq;
-    h.length = 0;
+    MsgHeader h = MakeHeader(reqType, 0, rtu->id, ++rtu->msgSeq);
 
     NetResult r = SendMsg(rtu->conn, h, NULL, 0);
     if (r != NET_OK) {
@@ -345,12 +341,7 @@ bool Master::Request(Worker* w, RtuState* rtu, uint8_t reqType, uint8_t respType
 bool Master::SendAck(RtuState* rtu, uint32_t lastSeq) {
     uint8_t payload[4];
     uint32_t len = EncodeAck(lastSeq, payload, sizeof(payload));
-    MsgHeader h;
-    h.type = MSG_ACK;
-    h.flags = 0;
-    h.rtuId = rtu->id;
-    h.msgSeq = ++rtu->msgSeq;
-    h.length = 0;
+    MsgHeader h = MakeHeader(MSG_ACK, 0, rtu->id, ++rtu->msgSeq);
     NetResult r = SendMsg(rtu->conn, h, payload, len);
     if (r != NET_OK) {
         FailNet(rtu, r, "ACK");
@@ -359,35 +350,17 @@ bool Master::SendAck(RtuState* rtu, uint32_t lastSeq) {
     return true;
 }
 
+// Trazi snimak svih tacaka i upisuje ga u stanje RTU-a.
 bool Master::DoIntegrity(Worker* w, RtuState* rtu) {
-    MsgHeader resp;
-    if (!Request(w, rtu, MSG_INTEGRITY_REQ, MSG_INTEGRITY_RESP, &resp)) return false;
-
     uint32_t snapSeq = 0;
-    uint16_t count = 0;
-    if (!DecodeIntegrityResp(w->recvBuf, resp.length, &snapSeq, w->points, MAX_POINTS, &count)) {
-        GoOffline(rtu, FAIL_PROTOCOL, "neispravan INTEGRITY_RESP");
-        return false;
-    }
-    if (count != rtu->pointCount) {
-        char reason[96];
-        snprintf(reason, sizeof(reason), "RTU ima %u tacaka, master ocekuje %u (proveri --analog/--digital)",
-            count, rtu->pointCount);
-        GoOffline(rtu, FAIL_PROTOCOL, reason);
-        return false;
-    }
-    for (uint16_t i = 0; i < count; ++i) {
-        if (w->points[i].pointId >= rtu->pointCount) {
-            GoOffline(rtu, FAIL_PROTOCOL, "point_id van opsega u snimku");
-            return false;
-        }
-    }
+    if (!RequestSnapshot(w, rtu, &snapSeq)) return false;
 
+    uint32_t count = rtu->pointCount;
     uint64_t now = NowMonoMs();
     uint64_t ovfToInt = 0;
     {
         ScopedLock g(rtu->cs);
-        for (uint16_t i = 0; i < count; ++i) {
+        for (uint32_t i = 0; i < count; ++i) {
             const PointRecord& p = w->points[i];
             MasterPoint& mp = rtu->points[p.pointId];
             mp.value = p.value;
@@ -410,7 +383,7 @@ bool Master::DoIntegrity(Worker* w, RtuState* rtu) {
     if (!opt.summary) {
         if (ovfToInt != 0) {
             Log("RTU %u: integrity snap_seq=%u (%u tacaka), %llu ms posle OVF/rupe\n",
-                rtu->id, snapSeq, count, (unsigned long long)ovfToInt);
+                rtu->id, snapSeq, count, ovfToInt);
         }
         else {
             Log("RTU %u: integrity snap_seq=%u (%u tacaka)\n", rtu->id, snapSeq, count);
@@ -419,92 +392,136 @@ bool Master::DoIntegrity(Worker* w, RtuState* rtu) {
     return true;
 }
 
+// Salje INTEGRITY_REQ i cita snimak u w->points. Kod greske je RTU vec OFFLINE.
+bool Master::RequestSnapshot(Worker* w, RtuState* rtu, uint32_t* snapSeq) {
+    MsgHeader resp;
+    if (!Request(w, rtu, MSG_INTEGRITY_REQ, MSG_INTEGRITY_RESP, &resp)) return false;
+
+    uint16_t count = 0;
+    if (!DecodeIntegrityResp(w->recvBuf, resp.length, snapSeq, w->points, MAX_POINTS, &count)) {
+        GoOffline(rtu, FAIL_PROTOCOL, "neispravan INTEGRITY_RESP");
+        return false;
+    }
+    if (count != rtu->pointCount) {
+        char reason[96];
+        snprintf(reason, sizeof(reason), "RTU ima %u tacaka, master ocekuje %u (proveri --analog/--digital)",
+            count, rtu->pointCount);
+        GoOffline(rtu, FAIL_PROTOCOL, reason);
+        return false;
+    }
+    for (uint16_t i = 0; i < count; ++i) {
+        if (w->points[i].pointId >= rtu->pointCount) {
+            GoOffline(rtu, FAIL_PROTOCOL, "point_id van opsega u snimku");
+            return false;
+        }
+    }
+    return true;
+}
+
+// Integrity treba uraditi cim moze. Pamti se kad je prvi put zatrazen. Poziva se pod cs.
+static void AskIntegrityLocked(RtuState* rtu) {
+    rtu->integrityDue = true;
+    if (rtu->ovfAtMs == 0) rtu->ovfAtMs = NowMonoMs();
+}
+
+// Kasnjenje RTU -> master (isti racunar, isti sat). Poziva se pod cs.
+static void AddLatencyLocked(RtuState* rtu, uint64_t eventMs, uint64_t nowMs) {
+    uint64_t d = nowMs > eventMs ? nowMs - eventMs : 0;
+    // od starta
+    rtu->c.latSumMs += d;
+    rtu->c.latCount++;
+    if (d > rtu->c.latMaxMs) rtu->c.latMaxMs = d;
+    // od poslednjeg ispisa
+    rtu->latSumIntervalMs += d;
+    rtu->latCountInterval++;
+    if (d > rtu->latMaxIntervalMs) rtu->latMaxIntervalMs = d;
+}
+
+// Upisuje jedan dogadjaj u stanje RTU-a. Vraca koliko ih je izgubljeno pre njega. Poziva se pod cs.
+static uint64_t SaveEventLocked(RtuState* rtu, const EventRecord& e, uint64_t nowMs) {
+    if (e.seq <= rtu->lastSeq) {
+        rtu->c.duplicates++;   // vec primljen (ACK nije stigao), samo ga preskacemo
+        return 0;
+    }
+    // P7: ako seq nije sledeci po redu, nesto je izgubljeno -> integrity
+    uint64_t gap = e.seq - rtu->lastSeq - 1;
+    if (gap > 0) {
+        rtu->c.gapLost += gap;
+        AskIntegrityLocked(rtu);
+    }
+
+    MasterPoint& p = rtu->points[e.pointId];
+    p.value = e.value;
+    p.type = e.type;
+    p.quality = e.quality;
+    p.timeMs = e.timeMs;
+    p.dirty = true;
+    rtu->lastSeq = e.seq;
+    rtu->c.received++;
+    AddLatencyLocked(rtu, e.timeMs, nowMs);
+    return gap;
+}
+
+// Trazi dogadjaje dok ih RTU ima (flag MORE), najvise MAX_ROUNDS puta.
 bool Master::DoEventPoll(Worker* w, RtuState* rtu) {
     for (uint32_t round = 0; round < MAX_ROUNDS; ++round) {
         if (shutdown.Wait(0)) return false;
 
         MsgHeader resp;
-        if (!Request(w, rtu, MSG_EVENT_REQ, MSG_EVENT_RESP, &resp)) return false;
-
-        uint32_t lost = 0;
         uint16_t count = 0;
-        if (!DecodeEventResp(w->recvBuf, resp.length, &lost, w->events, MAX_EVENTS_PER_RESP, &count)) {
-            GoOffline(rtu, FAIL_PROTOCOL, "neispravan EVENT_RESP");
-            return false;
-        }
-        for (uint16_t i = 0; i < count; ++i) {
-            if (w->events[i].pointId >= rtu->pointCount) {
-                GoOffline(rtu, FAIL_PROTOCOL, "point_id van opsega (proveri --analog/--digital)");
-                return false;
-            }
-        }
+        uint32_t lost = 0;
+        if (!RequestEvents(w, rtu, &resp, &count, &lost)) return false;
 
-        uint64_t nowUnix = NowUnixMs();
-        uint64_t nowMono = NowMonoMs();
-        uint32_t ackSeq = 0;
-        bool needIntegrity = false;
-        uint64_t gapNow = 0;
+        bool ovf = (resp.flags & FLAG_OVF) != 0;
+        bool more = (resp.flags & FLAG_MORE) != 0;
+        uint64_t nowMs = NowUnixMs();
+        uint64_t gap = 0;
+        uint32_t ackSeq;
+        bool needIntegrity;
         {
             ScopedLock g(rtu->cs);
             rtu->c.eventPolls++;
             rtu->c.rtuLost = lost;
-            for (uint16_t i = 0; i < count; ++i) {
-                const EventRecord& e = w->events[i];
-                if (e.seq <= rtu->lastSeq) {
-                    rtu->c.duplicates++;      // vec primljen (ACK nije stigao), samo ga preskacemo
-                    continue;
-                }
-                if (e.seq > rtu->lastSeq + 1) {
-                    // P7: rupa u seq, nesto je izgubljeno -> integrity
-                    uint64_t gap = (uint64_t)e.seq - rtu->lastSeq - 1;
-                    rtu->c.gapLost += gap;
-                    gapNow += gap;
-                    rtu->integrityDue = true;
-                    if (rtu->ovfAtMs == 0) rtu->ovfAtMs = nowMono;
-                }
-                MasterPoint& p = rtu->points[e.pointId];
-                p.value = e.value;
-                p.type = e.type;
-                p.quality = e.quality;
-                p.timeMs = e.timeMs;
-                p.dirty = true;
-                rtu->lastSeq = e.seq;
-                rtu->c.received++;
-
-                // Kasnjenje RTU -> master (isti racunar, isti sat)
-                uint64_t d = nowUnix > e.timeMs ? nowUnix - e.timeMs : 0;
-                rtu->c.latSumMs += d;
-                rtu->c.latCount++;
-                if (d > rtu->c.latMaxMs) rtu->c.latMaxMs = d;
-                rtu->latSumIntervalMs += d;
-                rtu->latCountInterval++;
-                if (d > rtu->latMaxIntervalMs) rtu->latMaxIntervalMs = d;
-            }
-            if (resp.flags & FLAG_OVF) {
+            for (uint16_t i = 0; i < count; ++i) gap += SaveEventLocked(rtu, w->events[i], nowMs);
+            if (ovf) {
                 rtu->c.ovfSeen++;
-                rtu->integrityDue = true;
-                if (rtu->ovfAtMs == 0) rtu->ovfAtMs = nowMono;
+                AskIntegrityLocked(rtu);
             }
             ackSeq = rtu->lastSeq;
             needIntegrity = rtu->integrityDue;
         }
 
-        if (gapNow != 0 && !opt.summary) {
-            Log("RTU %u: rupa u seq, izgubljeno %llu dogadjaja -> integrity\n", rtu->id, (unsigned long long)gapNow);
+        if (gap != 0 && !opt.summary) {
+            LogColor(LOG_YELLOW, "RTU %u: rupa u seq, izgubljeno %llu dogadjaja -> integrity\n", rtu->id, gap);
         }
-        if ((resp.flags & FLAG_OVF) && !opt.summary) {
-            Log("RTU %u: OVF (RTU javlja lost=%u) -> integrity\n", rtu->id, lost);
+        if (ovf && !opt.summary) {
+            LogColor(LOG_YELLOW, "RTU %u: OVF (RTU javlja lost=%u) -> integrity\n", rtu->id, lost);
         }
 
         // P6: ACK samo ako je stiglo bar nesto. Saljemo ga i za duplikate,
         // inace bi RTU stalno ponovo slao isti inflight.
         if (count > 0 && !SendAck(rtu, ackSeq)) return false;
 
-        if (needIntegrity) return true;               // FinishJob ubacuje integrity na pocetak reda
-        if ((resp.flags & FLAG_MORE) == 0) return true;
-        // MORE: odmah novi EVENT_REQ, u istom poslu
+        if (needIntegrity) return true;   // FinishJob ubacuje integrity na pocetak reda
+        if (!more) return true;
     }
     return true;   // posle MAX_ROUNDS krugova pusta druge RTU-ove, ostatak u sledecem poll-u
+}
+
+// Salje EVENT_REQ i cita odgovor u w->events. Kod greske je RTU vec OFFLINE.
+bool Master::RequestEvents(Worker* w, RtuState* rtu, MsgHeader* resp, uint16_t* count, uint32_t* lost) {
+    if (!Request(w, rtu, MSG_EVENT_REQ, MSG_EVENT_RESP, resp)) return false;
+    if (!DecodeEventResp(w->recvBuf, resp->length, lost, w->events, MAX_EVENTS_PER_RESP, count)) {
+        GoOffline(rtu, FAIL_PROTOCOL, "neispravan EVENT_RESP");
+        return false;
+    }
+    for (uint16_t i = 0; i < *count; ++i) {
+        if (w->events[i].pointId >= rtu->pointCount) {
+            GoOffline(rtu, FAIL_PROTOCOL, "point_id van opsega (proveri --analog/--digital)");
+            return false;
+        }
+    }
+    return true;
 }
 
 void Master::FailNet(RtuState* rtu, NetResult r, const char* what) {
@@ -545,8 +562,9 @@ void Master::GoOffline(RtuState* rtu, FailKind kind, const char* reason) {
         rtu->reconnectAtMs = now + rtu->backoffMs;
         waitMs = rtu->backoffMs;
     }
-    Log("RTU %u OFFLINE (%s), reconnect za %u ms\n", rtu->id, reason, waitMs);
+    LogColor(LOG_RED, "RTU %u OFFLINE (%s), reconnect za %u ms\n", rtu->id, reason, waitMs);
 }
+
 // ------------------------------------------------------------------------
 // TI - ispis stanja (6.5)
 // ------------------------------------------------------------------------
@@ -560,15 +578,49 @@ void Master::PrinterLoop() {
     }
 }
 
+// Dodaje brojace jednog RTU-a u zbir
+static void AddCounters(RtuCounters* sum, const RtuCounters& c) {
+    sum->received += c.received;
+    sum->duplicates += c.duplicates;
+    sum->gapLost += c.gapLost;
+    sum->timeouts += c.timeouts;
+    sum->disconnects += c.disconnects;
+    sum->protocolErrors += c.protocolErrors;
+    sum->connectFails += c.connectFails;
+    sum->eventPolls += c.eventPolls;
+    sum->integrityPolls += c.integrityPolls;
+    sum->ovfSeen += c.ovfSeen;
+    sum->rtuLost += c.rtuLost;
+    sum->latSumMs += c.latSumMs;
+    sum->latCount += c.latCount;
+    if (c.latMaxMs > sum->latMaxMs) sum->latMaxMs = c.latMaxMs;
+    if (c.ovfToIntMaxMs > sum->ovfToIntMaxMs) sum->ovfToIntMaxMs = c.ovfToIntMaxMs;
+}
+
+// Ispisuje brojace u tri reda. Zuto = bilo je gubitaka, crveno = bilo je gresaka.
+static void PrintCounters(const RtuCounters& c) {
+    bool loss = c.gapLost > 0 || c.ovfSeen > 0;
+    LogColor(loss ? LOG_YELLOW : LOG_WHITE,
+        "  dogadjaji: received=%llu dup=%llu gapLost=%llu ovf=%llu rtuLost=%u\n",
+        c.received, c.duplicates, c.gapLost, c.ovfSeen, c.rtuLost);
+
+    Log("  prozivke:  eventPolls=%llu integrity=%llu lat_avg=%llu ms lat_max=%llu ms ovf->int_max=%llu ms\n",
+        c.eventPolls, c.integrityPolls, c.latCount ? c.latSumMs / c.latCount : 0,
+        c.latMaxMs, c.ovfToIntMaxMs);
+
+    bool errors = c.timeouts > 0 || c.disconnects > 0 || c.protocolErrors > 0 || c.connectFails > 0;
+    LogColor(errors ? LOG_RED : LOG_WHITE,
+        "  greske:    timeouts=%llu disconnects=%llu protocolErrors=%llu connectFails=%llu\n",
+        c.timeouts, c.disconnects, c.protocolErrors, c.connectFails);
+}
+
 void Master::PrintOnce(uint64_t intervalMs) {
     RtuCounters sum;
     memset(&sum, 0, sizeof(sum));
     uint32_t onlineCount = 0;
-    uint64_t latSum = 0, latCount = 0, latMax = 0;
 
     if (!opt.summary) {
-        Log("=== t=%llu s, red poslova: %u ===\n",
-            (unsigned long long)((NowMonoMs() - startMs) / 1000), queue.Count());
+        LogColor(LOG_CYAN, "\n=== t=%llu s, red poslova: %u ===\n", (NowMonoMs() - startMs) / 1000, queue.Count());
     }
 
     for (uint32_t i = 0; i < opt.rtuCount; ++i) {
@@ -576,7 +628,6 @@ void Master::PrintOnce(uint64_t intervalMs) {
         RtuCounters c;
         bool online;
         uint32_t lastSeq;
-        uint64_t iSum, iCount, iMax;
 
         // Pod lokotom samo kopija, ispis je posle (printf je spor).
         {
@@ -584,9 +635,10 @@ void Master::PrintOnce(uint64_t intervalMs) {
             c = rtu->c;
             online = rtu->online;
             lastSeq = rtu->lastSeq;
-            iSum = rtu->latSumIntervalMs;
-            iCount = rtu->latCountInterval;
-            iMax = rtu->latMaxIntervalMs;
+            // Ovde se prikazuje kasnjenje od proslog ispisa, a ne od starta
+            c.latSumMs = rtu->latSumIntervalMs;
+            c.latCount = rtu->latCountInterval;
+            c.latMaxMs = rtu->latMaxIntervalMs;
             rtu->latSumIntervalMs = 0;
             rtu->latCountInterval = 0;
             rtu->latMaxIntervalMs = 0;
@@ -596,76 +648,65 @@ void Master::PrintOnce(uint64_t intervalMs) {
         }
 
         if (online) onlineCount++;
-        sum.received += c.received;
-        sum.duplicates += c.duplicates;
-        sum.gapLost += c.gapLost;
-        sum.timeouts += c.timeouts;
-        sum.disconnects += c.disconnects;
-        sum.protocolErrors += c.protocolErrors;
-        sum.connectFails += c.connectFails;
-        sum.eventPolls += c.eventPolls;
-        sum.integrityPolls += c.integrityPolls;
-        sum.ovfSeen += c.ovfSeen;
-        sum.rtuLost += c.rtuLost;
-        if (c.ovfToIntMaxMs > sum.ovfToIntMaxMs) sum.ovfToIntMaxMs = c.ovfToIntMaxMs;
-        latSum += iSum;
-        latCount += iCount;
-        if (iMax > latMax) latMax = iMax;
+        AddCounters(&sum, c);
 
-        if (opt.summary) continue;
-
-        Log("RTU %u %s lastSeq=%u rcv=%llu dup=%llu gap=%llu to=%llu disc=%llu perr=%llu "
-            "ev=%llu int=%llu ovf=%llu rtuLost=%u lat_avg=%llu ms lat_max=%llu ms\n",
-            rtu->id, online ? "ONLINE" : "OFFLINE", lastSeq,
-            (unsigned long long)c.received, (unsigned long long)c.duplicates,
-            (unsigned long long)c.gapLost, (unsigned long long)c.timeouts,
-            (unsigned long long)c.disconnects, (unsigned long long)c.protocolErrors,
-            (unsigned long long)c.eventPolls, (unsigned long long)c.integrityPolls,
-            (unsigned long long)c.ovfSeen, c.rtuLost,
-            (unsigned long long)(iCount ? iSum / iCount : 0), (unsigned long long)iMax);
-
-        // Tacke po 5 u redu: A3=12.40 G, D1=1 G
-        char line[256];
-        int pos = 0;
-        for (uint32_t p = 0; p < rtu->pointCount; ++p) {
-            const MasterPoint& mp = printPoints[p];
-            int n;
-            if (p < rtu->analogCount) {
-                n = snprintf(line + pos, sizeof(line) - pos, "  A%u=%.2f %c", p, mp.value, QualityLetter(mp.quality));
-            }
-            else {
-                n = snprintf(line + pos, sizeof(line) - pos, "  D%u=%d %c", p - rtu->analogCount,
-                    mp.value != 0.0f ? 1 : 0, QualityLetter(mp.quality));
-            }
-            if (n > 0) pos += n;
-            if (pos >= (int)sizeof(line)) pos = (int)sizeof(line) - 1;
-            if ((p + 1) % 5 == 0 || p + 1 == rtu->pointCount) {
-                Log("%s\n", line);
-                pos = 0;
-                line[0] = 0;
-            }
+        if (!opt.summary) {
+            LogColor(online ? LOG_GREEN : LOG_RED, "RTU %u %s lastSeq=%u\n",
+                rtu->id, online ? "ONLINE" : "OFFLINE", lastSeq);
+            PrintCounters(c);
+            PrintPoints(rtu);
         }
     }
 
     uint64_t perSec = intervalMs ? (sum.received - lastReceivedTotal) * 1000 / intervalMs : 0;
     lastReceivedTotal = sum.received;
 
-    Log("SUMMARY online=%u/%u queue=%u ev/s=%llu received=%llu dup=%llu gapLost=%llu timeouts=%llu "
-        "disconnects=%llu protocolErrors=%llu connectFails=%llu eventPolls=%llu integrity=%llu ovf=%llu "
-        "lat_avg=%llu ms lat_max=%llu ms ovf->int_max=%llu ms\n",
-        onlineCount, opt.rtuCount, queue.Count(), (unsigned long long)perSec,
-        (unsigned long long)sum.received, (unsigned long long)sum.duplicates,
-        (unsigned long long)sum.gapLost, (unsigned long long)sum.timeouts,
-        (unsigned long long)sum.disconnects, (unsigned long long)sum.protocolErrors,
-        (unsigned long long)sum.connectFails, (unsigned long long)sum.eventPolls,
-        (unsigned long long)sum.integrityPolls, (unsigned long long)sum.ovfSeen,
-        (unsigned long long)(latCount ? latSum / latCount : 0), (unsigned long long)latMax,
-        (unsigned long long)sum.ovfToIntMaxMs);
+    // zeleno = svi su povezani, crveno = nijedan, zuto = neki nisu
+    WORD color = LOG_YELLOW;
+    if (onlineCount == opt.rtuCount) color = LOG_GREEN;
+    else if (onlineCount == 0) color = LOG_RED;
+    LogColor(color, "SUMMARY online=%u/%u queue=%u ev/s=%llu\n", onlineCount, opt.rtuCount, queue.Count(), perSec);
+    PrintCounters(sum);
+}
+
+// Tacke po 5 u redu: A3=12.40 G, D1=1 G. Cita kopiju iz printPoints.
+void Master::PrintPoints(RtuState* rtu) {
+    char line[512];
+    int pos = 0;
+    int inLine = 0;       // koliko je tacaka vec u ovom redu
+    bool good = true;     // da li su sve tacke u redu GOOD
+
+    for (uint32_t p = 0; p < rtu->pointCount; ++p) {
+        const MasterPoint& mp = printPoints[p];
+        bool analog = p < rtu->analogCount;
+        char text[64];
+        if (analog) {
+            snprintf(text, sizeof(text), "A%u=%.2f %c", p, mp.value, QualityLetter(mp.quality));
+        }
+        else {
+            snprintf(text, sizeof(text), "D%u=%d %c", p - rtu->analogCount,
+                mp.value != 0.0f ? 1 : 0, QualityLetter(mp.quality));
+        }
+        pos += snprintf(line + pos, sizeof(line) - pos, "  %-14s", text);   // dopuna razmacima, da kolone budu poravnate
+        if (mp.quality != QUALITY_GOOD) good = false;
+        inLine++;
+
+        // Red je gotov kad ima 5 tacaka, i na kraju analognih i digitalnih
+        if (inLine == 5 || p + 1 == rtu->analogCount || p + 1 == rtu->pointCount) {
+            WORD color = analog ? LOG_WHITE : LOG_CYAN;
+            if (!good) color = LOG_GRAY;
+            LogColor(color, "%s\n", line);
+            pos = 0;
+            inLine = 0;
+            good = true;
+        }
+    }
 }
 
 void Master::PrintFinal() {
     RtuCounters sum;
     memset(&sum, 0, sizeof(sum));
+    LogColor(LOG_CYAN, "\n=== Konacni brojaci ===\n");
     for (uint32_t i = 0; i < opt.rtuCount; ++i) {
         RtuState* rtu = all[i];
         RtuCounters c;
@@ -675,40 +716,12 @@ void Master::PrintFinal() {
             c = rtu->c;
             lastSeq = rtu->lastSeq;
         }
-        sum.received += c.received;
-        sum.duplicates += c.duplicates;
-        sum.gapLost += c.gapLost;
-        sum.timeouts += c.timeouts;
-        sum.disconnects += c.disconnects;
-        sum.protocolErrors += c.protocolErrors;
-        sum.connectFails += c.connectFails;
-        sum.eventPolls += c.eventPolls;
-        sum.integrityPolls += c.integrityPolls;
-        sum.ovfSeen += c.ovfSeen;
-        sum.latSumMs += c.latSumMs;
-        sum.latCount += c.latCount;
-        if (c.latMaxMs > sum.latMaxMs) sum.latMaxMs = c.latMaxMs;
-        if (c.ovfToIntMaxMs > sum.ovfToIntMaxMs) sum.ovfToIntMaxMs = c.ovfToIntMaxMs;
-
+        AddCounters(&sum, c);
         if (!opt.summary) {
-            Log("FINAL RTU id=%u lastSeq=%u received=%llu duplicates=%llu gapLost=%llu timeouts=%llu "
-                "disconnects=%llu protocolErrors=%llu integrity=%llu ovf=%llu lat_avg=%llu lat_max=%llu\n",
-                rtu->id, lastSeq, (unsigned long long)c.received, (unsigned long long)c.duplicates,
-                (unsigned long long)c.gapLost, (unsigned long long)c.timeouts,
-                (unsigned long long)c.disconnects, (unsigned long long)c.protocolErrors,
-                (unsigned long long)c.integrityPolls, (unsigned long long)c.ovfSeen,
-                (unsigned long long)(c.latCount ? c.latSumMs / c.latCount : 0),
-                (unsigned long long)c.latMaxMs);
+            LogColor(LOG_CYAN, "FINAL RTU id=%u lastSeq=%u\n", rtu->id, lastSeq);
+            PrintCounters(c);
         }
     }
-    Log("FINAL rtu=%u received=%llu duplicates=%llu gapLost=%llu timeouts=%llu disconnects=%llu "
-        "protocolErrors=%llu connectFails=%llu eventPolls=%llu integrity=%llu ovf=%llu "
-        "lat_avg=%llu lat_max=%llu ovf->int_max=%llu\n",
-        opt.rtuCount, (unsigned long long)sum.received, (unsigned long long)sum.duplicates,
-        (unsigned long long)sum.gapLost, (unsigned long long)sum.timeouts,
-        (unsigned long long)sum.disconnects, (unsigned long long)sum.protocolErrors,
-        (unsigned long long)sum.connectFails, (unsigned long long)sum.eventPolls,
-        (unsigned long long)sum.integrityPolls, (unsigned long long)sum.ovfSeen,
-        (unsigned long long)(sum.latCount ? sum.latSumMs / sum.latCount : 0),
-        (unsigned long long)sum.latMaxMs, (unsigned long long)sum.ovfToIntMaxMs);
+    LogColor(LOG_CYAN, "FINAL rtu=%u\n", opt.rtuCount);
+    PrintCounters(sum);
 }

@@ -47,6 +47,7 @@ void TcpConnection::SetSendTimeout(uint32_t timeoutMs) {
     DWORD ms = timeoutMs;
     setsockopt((SOCKET)sock, SOL_SOCKET, SO_SNDTIMEO, (const char*)&ms, (int)sizeof(ms));
 }
+
 void TcpConnection::SetSendBuffer(uint32_t bytes) {
     int n = (int)bytes;
     setsockopt((SOCKET)sock, SOL_SOCKET, SO_SNDBUF, (const char*)&n, (int)sizeof(n));
@@ -173,4 +174,4 @@ NetResult TcpConnection::RecvAll(uint8_t* buf, uint32_t n, uint32_t timeoutMs) {
         got += (uint32_t)rc;
     }
     return NET_OK;
-}
+}

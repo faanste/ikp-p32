@@ -1,11 +1,13 @@
 #include "TestFramework.h"
 #include "Protocol/Messages.h"
+
 // veliki baferi su static da ne bi zauzeli stek
 static PointRecord g_opPoints[500];
 static PointRecord g_opPointsOut[500];
 static ChangeRecord g_changes[MAX_CHANGES];
 static ChangeRecord g_changesOut[MAX_CHANGES];
 static uint8_t g_opBuf[MAX_PAYLOAD];
+
 static PointRecord MakeOpPoint(uint32_t i) {
     PointRecord p;
     p.pointId = (uint16_t)(i % 40);
@@ -15,10 +17,12 @@ static PointRecord MakeOpPoint(uint32_t i) {
     p.timeMs = 1700000000000ULL + i;
     return p;
 }
+
 static bool SameOpPoint(const PointRecord& a, const PointRecord& b) {
     return a.pointId == b.pointId && a.type == b.type && a.quality == b.quality &&
         a.value == b.value && a.timeMs == b.timeMs;
 }
+
 TEST(Op_HeaderTypes) {
     uint8_t types[4] = { MSG_OP_HELLO, MSG_OP_SNAPSHOT, MSG_OP_CHANGES, MSG_OP_RTU_STATUS };
     for (int i = 0; i < 4; i++) {
@@ -36,6 +40,7 @@ TEST(Op_HeaderTypes) {
         ASSERT_EQ(d.rtuId, 5);
     }
 }
+
 TEST(Op_SnapshotRoundTrip) {
     uint16_t counts[3] = { 0, 1, 500 };
     for (int c = 0; c < 3; c++) {
@@ -43,6 +48,7 @@ TEST(Op_SnapshotRoundTrip) {
         for (uint16_t i = 0; i < count; i++) g_opPoints[i] = MakeOpPoint(i);
         uint32_t n = EncodeOpSnapshot(true, g_opPoints, count, g_opBuf, MAX_PAYLOAD);
         ASSERT_EQ(n, (uint32_t)(3 + count * 16));
+
         bool online = false;
         uint16_t got = 9999;
         ASSERT_TRUE(DecodeOpSnapshot(g_opBuf, n, &online, g_opPointsOut, 500, &got));
@@ -51,6 +57,7 @@ TEST(Op_SnapshotRoundTrip) {
         for (uint16_t i = 0; i < count; i++) ASSERT_TRUE(SameOpPoint(g_opPoints[i], g_opPointsOut[i]));
     }
 }
+
 TEST(Op_ChangesRoundTrip) {
     uint16_t counts[3] = { 0, 1, MAX_CHANGES };
     for (int c = 0; c < 3; c++) {
@@ -61,6 +68,7 @@ TEST(Op_ChangesRoundTrip) {
         }
         uint32_t n = EncodeOpChanges(g_changes, count, g_opBuf, MAX_PAYLOAD);
         ASSERT_EQ(n, (uint32_t)(2 + count * 18));   // 3600 promena = 64.802 B, staje u MAX_PAYLOAD
+
         uint16_t got = 9999;
         ASSERT_TRUE(DecodeOpChanges(g_opBuf, n, g_changesOut, MAX_CHANGES, &got));
         ASSERT_EQ(got, count);
@@ -70,6 +78,7 @@ TEST(Op_ChangesRoundTrip) {
         }
     }
 }
+
 TEST(Op_StatusRoundTrip) {
     bool online = false;
     ASSERT_EQ(EncodeOpRtuStatus(true, g_opBuf, MAX_PAYLOAD), 1);
@@ -80,6 +89,7 @@ TEST(Op_StatusRoundTrip) {
     ASSERT_TRUE(!online);
     ASSERT_TRUE(!DecodeOpRtuStatus(g_opBuf, 2, &online));   // predugacak
 }
+
 TEST(Op_RejectBadLength) {
     for (uint16_t i = 0; i < 3; i++) {
         g_opPoints[i] = MakeOpPoint(i);
@@ -95,6 +105,7 @@ TEST(Op_RejectBadLength) {
     ASSERT_TRUE(!DecodeOpChanges(g_opBuf, n - 1, g_changesOut, MAX_CHANGES, &got));
     ASSERT_TRUE(!DecodeOpChanges(g_opBuf, 1, g_changesOut, MAX_CHANGES, &got));         // nema ni count
 }
+
 void RunOperatorTests() {
     RUN_TEST(Op_HeaderTypes);
     RUN_TEST(Op_SnapshotRoundTrip);

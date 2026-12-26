@@ -5,9 +5,7 @@
 #include "Master.h"
 #include "Common/Log.h"
 #include "Net/WsaInit.h"
-#ifdef _DEBUG
 #include <crtdbg.h>
-#endif
 
 static Event* g_shutdown = NULL;
 
@@ -16,6 +14,9 @@ static BOOL WINAPI ConsoleHandler(DWORD type) {
     if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT || type == CTRL_CLOSE_EVENT ||
         type == CTRL_LOGOFF_EVENT || type == CTRL_SHUTDOWN_EVENT) {
         if (g_shutdown != NULL) g_shutdown->Set();
+        // Kad se zatvara prozor, Windows gasi proces cim se ova funkcija vrati,
+        // pa cekamo da main uredno zavrsi (kad main zavrsi, prekida se i ovo cekanje).
+        if (type != CTRL_C_EVENT && type != CTRL_BREAK_EVENT) Sleep(5000);
         return TRUE;
     }
     return FALSE;
@@ -24,14 +25,14 @@ static BOOL WINAPI ConsoleHandler(DWORD type) {
 static int Run(const MasterOptions& o) {
     WsaInit wsa;
     if (!wsa.Ok()) {
-        Log("WsaInit nije uspeo.\n");
+        LogColor(LOG_RED, "WsaInit nije uspeo.\n");
         return 3;
     }
 
     Event shutdown;
     g_shutdown = &shutdown;
     if (!SetConsoleCtrlHandler(ConsoleHandler, TRUE)) {
-        Log("Ne mogu da registrujem obradu Ctrl+C/Ctrl+Break.\n");
+        LogColor(LOG_RED, "Ne mogu da registrujem obradu Ctrl+C/Ctrl+Break.\n");
         g_shutdown = NULL;
         return 3;
     }
@@ -42,7 +43,7 @@ static int Run(const MasterOptions& o) {
         if (master.Start()) {
             // main samo ceka gasenje; ceo posao rade TR, TW i TI
             shutdown.Wait(INFINITE);
-            Log("Gasenje mastera...\n");
+            LogColor(LOG_CYAN, "Gasenje mastera...\n");
         }
         else {
             exitCode = 4;
@@ -57,10 +58,8 @@ static int Run(const MasterOptions& o) {
 }
 
 int main(int argc, char** argv) {
-#ifdef _DEBUG
-    // Na kraju rada ispisuje curenje memorije u Output prozor (plan 8)
+    // Na kraju rada ispisuje curenje memorije u Output prozor
     _CrtSetDbgFlag(_CrtSetDbgFlag(_CRTDBG_REPORT_FLAG) | _CRTDBG_LEAK_CHECK_DF);
-#endif
     MasterOptions o;
     if (!ParseMasterOptions(argc, argv, &o)) {
         PrintMasterUsage();

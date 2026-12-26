@@ -8,6 +8,16 @@ bool IsKnownType(uint8_t type) {
         type == MSG_OP_CHANGES || type == MSG_OP_RTU_STATUS;
 }
 
+MsgHeader MakeHeader(uint8_t type, uint8_t flags, uint16_t rtuId, uint32_t msgSeq) {
+    MsgHeader h;
+    h.type = type;
+    h.flags = flags;
+    h.rtuId = rtuId;
+    h.msgSeq = msgSeq;
+    h.length = 0;
+    return h;
+}
+
 void EncodeHeader(MsgHeader h, uint8_t* out) {
     ByteWriter w(out, HEADER_SIZE);
     w.PutU8(h.type);      // offset 0
@@ -136,9 +146,11 @@ bool DecodeIntegrityResp(const uint8_t* in, uint32_t len, uint32_t* snapSeq,
     *count = n;
     return r.Ok();
 }
+
 // ------------------------------------------------------------------------
 // Poruke za operatere (Faza 7)
 // ------------------------------------------------------------------------
+
 uint32_t EncodeOpSnapshot(bool online, const PointRecord* points, uint16_t count,
     uint8_t* out, uint32_t cap) {
     ByteWriter w(out, cap);
@@ -150,6 +162,7 @@ uint32_t EncodeOpSnapshot(bool online, const PointRecord* points, uint16_t count
     if (!w.Ok()) return 0;
     return w.Size();
 }
+
 uint32_t EncodeOpChanges(const ChangeRecord* changes, uint16_t count,
     uint8_t* out, uint32_t cap) {
     ByteWriter w(out, cap);
@@ -161,19 +174,20 @@ uint32_t EncodeOpChanges(const ChangeRecord* changes, uint16_t count,
     if (!w.Ok()) return 0;
     return w.Size();
 }
+
 uint32_t EncodeOpRtuStatus(bool online, uint8_t* out, uint32_t cap) {
     ByteWriter w(out, cap);
     w.PutU8(online ? 1 : 0);
     if (!w.Ok()) return 0;
     return w.Size();
 }
+
 bool DecodeOpSnapshot(const uint8_t* in, uint32_t len, bool* online,
     PointRecord* points, uint16_t maxCount, uint16_t* count) {
     ByteReader r(in, len);
     *online = r.GetU8() != 0;
     uint16_t n = r.GetU16();
     if (!r.Ok()) return false;                                 // krace od 3 B
-
     if (len != SNAP_START_SIZE + n * POINT_SIZE) return false; // count se ne slaze sa length
     if (n > maxCount) return false;                            // nema mesta u points
     for (uint16_t i = 0; i < n; i++) {
@@ -182,6 +196,7 @@ bool DecodeOpSnapshot(const uint8_t* in, uint32_t len, bool* online,
     *count = n;
     return r.Ok();
 }
+
 bool DecodeOpChanges(const uint8_t* in, uint32_t len,
     ChangeRecord* changes, uint16_t maxCount, uint16_t* count) {
     ByteReader r(in, len);
@@ -196,6 +211,7 @@ bool DecodeOpChanges(const uint8_t* in, uint32_t len,
     *count = n;
     return r.Ok();
 }
+
 bool DecodeOpRtuStatus(const uint8_t* in, uint32_t len, bool* online) {
     if (len != 1) return false;
     ByteReader r(in, len);

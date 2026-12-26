@@ -2,12 +2,14 @@
 #include "Common/Log.h"
 #include "Common/Time.h"
 #include "Protocol/MsgIO.h"
+
 // Konstante iz plana (7.2, 7.3)
 static const uint32_t ACCEPT_TIMEOUT_MS = 500;   // TK izmedju provera shutdown-a
 static const uint32_t HELLO_TIMEOUT_MS = 2000;   // koliko se ceka OP_HELLO
 static const uint32_t SEND_TIMEOUT_MS = 500;     // spor operater se izbacuje
 static const uint32_t SEND_BUFFER = 65536;       // manji bafer: spor operater se ranije primeti
 static const uint32_t NOTIFY_MS = 1000;          // period slanja promena
+
 static PointRecord ToRecord(uint32_t pointId, const MasterPoint& mp) {
     PointRecord p;
     p.pointId = (uint16_t)pointId;
@@ -17,9 +19,11 @@ static PointRecord ToRecord(uint32_t pointId, const MasterPoint& mp) {
     p.timeMs = mp.timeMs;
     return p;
 }
+
 // ------------------------------------------------------------------------
 // Pravljenje i gasenje
 // ------------------------------------------------------------------------
+
 OperatorServer::OperatorServer(const MasterOptions& options, RtuState** rtus, Event& shutdownEvent)
     : opt(options), all(rtus), shutdown(shutdownEvent) {
     uint32_t pointsPerRtu = opt.analogCount + opt.digitalCount;
@@ -37,6 +41,7 @@ OperatorServer::OperatorServer(const MasterOptions& options, RtuState** rtus, Ev
     }
     sendBuf = new uint8_t[MAX_PAYLOAD];
 }
+
 OperatorServer::~OperatorServer() {
     delete[] current;
     delete[] changes;
@@ -45,47 +50,53 @@ OperatorServer::~OperatorServer() {
     delete[] statusChanged;
     delete[] sendBuf;
 }
+
 bool OperatorServer::Start() {
     if (listener.Listen((uint16_t)opt.opPort) != NET_OK) {
-        Log("Operateri: ne mogu da otvorim port %u (da li vec radi drugi master?)\n", opt.opPort);
+        LogColor(LOG_RED, "Operateri: ne mogu da otvorim port %u (da li vec radi drugi master?)\n", opt.opPort);
         return false;
     }
     if (!acceptThread.Start(AcceptEntry, this)) {
-        Log("Operateri: ne mogu da pokrenem TK\n");
+        LogColor(LOG_RED, "Operateri: ne mogu da pokrenem TK\n");
         return false;
     }
     if (!notifyThread.Start(NotifyEntry, this)) {
-        Log("Operateri: ne mogu da pokrenem TN\n");
+        LogColor(LOG_RED, "Operateri: ne mogu da pokrenem TN\n");
         return false;
     }
-    Log("Operateri: port %u, najvise %u\n", opt.opPort, opt.maxOperators);
+    LogColor(LOG_CYAN, "Operateri: port %u, najvise %u\n", opt.opPort, opt.maxOperators);
     return true;
 }
+
 bool OperatorServer::Stop(uint32_t timeoutMs) {
     uint64_t t0 = NowMonoMs();
     bool ok = true;
     if (!acceptThread.Join(timeoutMs)) {
-        Log("Gasenje: TK nije zavrsila\n");
+        LogColor(LOG_RED, "Gasenje: TK nije zavrsila\n");
         ok = false;
     }
     uint64_t elapsed = NowMonoMs() - t0;
     uint32_t left = elapsed >= timeoutMs ? 0 : (uint32_t)(timeoutMs - elapsed);
     if (!notifyThread.Join(left)) {
-        Log("Gasenje: TN nije zavrsila\n");
+        LogColor(LOG_RED, "Gasenje: TN nije zavrsila\n");
         ok = false;
     }
     if (!ok) return false;
+
     // Niti su zavrsile, pa main sme da zatvori veze i obrise operatere
     listener.Close();
     CopyOperators();
     for (uint32_t i = 0; i < currentCount; ++i) RemoveOperator(current[i]);
     return true;
 }
+
 void OperatorServer::AcceptEntry(void* arg) { ((OperatorServer*)arg)->AcceptLoop(); }
 void OperatorServer::NotifyEntry(void* arg) { ((OperatorServer*)arg)->NotifyLoop(); }
+
 // ------------------------------------------------------------------------
 // TK - prijava operatera (7.2)
 // ------------------------------------------------------------------------
+
 void OperatorServer::AcceptLoop() {
     Operator* op = new Operator;   // objekat za sledecu prijavu
     while (!shutdown.Wait(0)) {
@@ -100,20 +111,23 @@ void OperatorServer::AcceptLoop() {
     }
     delete op;
 }
+
 // Ceka OP_HELLO i dodaje operatera u listu. Vraca false ako je odbijen.
 // TK nikad nista ne salje: na jednom soketu uvek pise samo TN.
 bool OperatorServer::AddOperator(Operator* op) {
     MsgHeader h;
     NetResult r = RecvMsg(op->conn, &h, NULL, 0, HELLO_TIMEOUT_MS);
     if (r != NET_OK || h.type != MSG_OP_HELLO) {
-        if (!shutdown.Wait(0)) Log("Operater odbijen: nije poslao OP_HELLO\n");
+        if (!shutdown.Wait(0)) LogColor(LOG_YELLOW, "Operater odbijen: nije poslao OP_HELLO\n");
         return false;
     }
+
     op->conn.SetNoDelay();
     op->conn.SetSendTimeout(SEND_TIMEOUT_MS);
     op->conn.SetSendBuffer(SEND_BUFFER);
     op->id = nextId;
     op->needSnapshot = true;
+
     uint32_t count;
     {
         ScopedLock g(opCs);
@@ -122,16 +136,18 @@ bool OperatorServer::AddOperator(Operator* op) {
     }
     // Od ovog mesta op pripada TN-u i ne sme vise da se koristi ovde.
     if (count >= opt.maxOperators) {
-        Log("Operater odbijen: vec ih je %u (--max-operators)\n", count);
+        LogColor(LOG_YELLOW, "Operater odbijen: vec ih je %u (--max-operators)\n", count);
         return false;
     }
-    Log("Operater %u povezan (ukupno %u)\n", nextId, count + 1);
+    LogColor(LOG_GREEN, "Operater %u povezan (ukupno %u)\n", nextId, count + 1);
     nextId++;
     return true;
 }
+
 // ------------------------------------------------------------------------
 // TN - slanje promena (7.3)
 // ------------------------------------------------------------------------
+
 void OperatorServer::NotifyLoop() {
     while (!shutdown.Wait(NOTIFY_MS)) {
         CollectChanges();
@@ -143,6 +159,7 @@ void OperatorServer::NotifyLoop() {
         }
     }
 }
+
 // Kupi sve tacke sa dirty = true i brise dirty. Radi se i kad nema operatera,
 // jer novi operater ionako prvo dobija ceo snimak.
 void OperatorServer::CollectChanges() {
@@ -161,12 +178,13 @@ void OperatorServer::CollectChanges() {
         }
     }
 }
+
 // Vraca false ako operatera treba izbaciti.
 bool OperatorServer::SendToOperator(Operator* op) {
     // Posle OP_HELLO operater nista ne salje. Ako ima sta da se procita,
     // to znaci da je zatvorio vezu (ili krsi protokol).
     if (op->conn.WaitReadable(0) != NET_TIMEOUT) {
-        Log("Operater %u: veza zatvorena\n", op->id);
+        LogColor(LOG_YELLOW, "Operater %u: veza zatvorena\n", op->id);
         return false;
     }
     if (op->needSnapshot) {
@@ -177,6 +195,7 @@ bool OperatorServer::SendToOperator(Operator* op) {
     }
     return SendChanges(op);
 }
+
 // Po jedan OP_SNAPSHOT za svaki RTU
 bool OperatorServer::SendSnapshot(Operator* op) {
     for (uint32_t i = 0; i < opt.rtuCount; ++i) {
@@ -193,6 +212,7 @@ bool OperatorServer::SendSnapshot(Operator* op) {
     }
     return true;
 }
+
 // Prvo promene ONLINE/OFFLINE, pa promene tacaka u porukama od najvise MAX_CHANGES
 bool OperatorServer::SendChanges(Operator* op) {
     for (uint32_t i = 0; i < opt.rtuCount; ++i) {
@@ -208,30 +228,29 @@ bool OperatorServer::SendChanges(Operator* op) {
     }
     return true;
 }
+
 // Salje jednu poruku iz sendBuf-a. Ako ne uspe, operater se izbacuje.
 bool OperatorServer::Send(Operator* op, uint8_t type, uint16_t rtuId, uint32_t len) {
-    MsgHeader h;
-    h.type = type;
-    h.flags = 0;
-    h.rtuId = rtuId;
-    h.msgSeq = 0;      // operater ne potvrdjuje poruke, pa se ne koristi
-    h.length = 0;      // SendMsg ga sam postavi
+    MsgHeader h = MakeHeader(type, 0, rtuId, 0);
     NetResult r = SendMsg(op->conn, h, sendBuf, len);
     if (r == NET_OK) return true;
-    if (r == NET_TIMEOUT) Log("Operater %u izbacen: ne cita podatke (send timeout)\n", op->id);
-    else Log("Operater %u: veza prekinuta\n", op->id);
+    if (r == NET_TIMEOUT) LogColor(LOG_RED, "Operater %u izbacen: ne cita podatke (send timeout)\n", op->id);
+    else LogColor(LOG_RED, "Operater %u: veza prekinuta\n", op->id);
     return false;
 }
+
 void OperatorServer::AddToArray(Operator* op, void* ctx) {
     OperatorServer* self = (OperatorServer*)ctx;
     self->current[self->currentCount] = op;
     self->currentCount++;
 }
+
 void OperatorServer::CopyOperators() {
     ScopedLock g(opCs);
     currentCount = 0;
     list.ForEach(AddToArray, this);
 }
+
 void OperatorServer::RemoveOperator(Operator* op) {
     {
         ScopedLock g(opCs);

@@ -8,6 +8,7 @@ const uint8_t MSG_INTEGRITY_REQ = 0x02;  // M -> R, prazan payload
 const uint8_t MSG_ACK = 0x03;  // M -> R, last_seq u32
 const uint8_t MSG_EVENT_RESP = 0x81;  // R -> M, lost + count + dogadjaji
 const uint8_t MSG_INTEGRITY_RESP = 0x82;  // R -> M, snap_seq + count + tacke
+
 // Poruke za operatere (Faza 7)
 const uint8_t MSG_OP_HELLO = 0x10;  // O -> M, prazan payload, prva poruka posle povezivanja
 const uint8_t MSG_OP_SNAPSHOT = 0x90;  // M -> O, online + count + tacke jednog RTU-a
@@ -55,6 +56,9 @@ struct ChangeRecord {
 // Da li je type jedan od poznatih tipova
 bool IsKnownType(uint8_t type);
 
+// Pravi zaglavlje. Duzinu (length) kasnije upisuje SendMsg.
+MsgHeader MakeHeader(uint8_t type, uint8_t flags, uint16_t rtuId, uint32_t msgSeq);
+
 // Zaglavlje u 12 bajtova. out mora da ima bar HEADER_SIZE mesta.
 void EncodeHeader(MsgHeader h, uint8_t* out);
 
@@ -75,6 +79,7 @@ bool DecodeEventResp(const uint8_t* in, uint32_t len, uint32_t* lost,
     EventRecord* events, uint16_t maxCount, uint16_t* count);
 bool DecodeIntegrityResp(const uint8_t* in, uint32_t len, uint32_t* snapSeq,
     PointRecord* points, uint16_t maxCount, uint16_t* count);
+
 // Poruke za operatere (Faza 7), ista pravila kao gore.
 uint32_t EncodeOpSnapshot(bool online, const PointRecord* points, uint16_t count,
     uint8_t* out, uint32_t cap);

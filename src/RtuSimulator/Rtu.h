@@ -5,47 +5,85 @@
 #include "DataStructures/EventRing.h"
 #include "Net/TcpListener.h"
 #include "Protocol/Messages.h"
+#include "Options.h"
 
-/// @brief Podesavanja i trenutno stanje jednog RTU-a.
-struct RtuConfig { uint16_t id, port; uint32_t analogCount, digitalCount, rate, bufferSize, maxEvents, stallAfter, stallMs, burst; };
-/// @brief Bezbedna kopija brojaca i popunjenosti RTU-a.
-struct RtuStats { uint64_t generated, lost, overflows, acked, superseded, requests; uint32_t ringCount, inflightCount; bool connected, invariant; };
+// Kopija brojaca jednog RTU-a, za ispis.
+struct RtuStats {
+    uint64_t generated;       // napravljeni dogadjaji
+    uint64_t lost;            // pregazeni jer je bafer bio pun
+    uint64_t overflows;       // koliko puta se bafer prepunio
+    uint64_t acked;           // master je potvrdio prijem
+    uint64_t superseded;      // obrisani jer ih je zamenio integrity
+    uint64_t requests;        // primljeni zahtevi
+    uint32_t ringCount;       // neposlati dogadjaji
+    uint32_t inflightCount;   // poslati, a nepotvrdjeni
+    bool connected;           // master je povezan
+    bool invariant;           // da li se brojaci slazu
+};
 
-/// @brief Simulira generator promena i serversku vezu jednog RTU-a.
+// Jedan simulirani RTU. Ima dve niti: generator pravi promene tacaka,
+// a server odgovara masteru. Zajednicke podatke stiti lock.
 class Rtu {
 public:
-    /// @brief Kreira RTU i njegove trajne bafere.
-    Rtu(const RtuConfig& config, Event& shutdown);
-    /// @brief Zatvara resurse RTU-a nakon zaustavljanja niti.
+    Rtu(uint16_t id, uint16_t port, const SimulatorOptions& options, Event& shutdown);
+    // Pre brisanja obe niti moraju da zavrse (Join).
     ~Rtu();
-    /// @brief Otvara port i pokrece generator i serversku nit.
+
+    // Otvara port i pokrece obe niti.
     bool Start();
-    /// @brief Ceka obe niti u okviru timeout-a.
+
+    // Ceka obe niti, ukupno najvise timeoutMs.
     bool Join(uint32_t timeoutMs);
-    /// @brief Kopira brojace pod lokotom.
-    void GetStats(RtuStats* stats);
-    /// @brief Vraca ID RTU-a.
-    uint16_t Id() const;
-    /// @brief Vraca port RTU-a.
-    uint16_t Port() const;
+
+    // Kopira brojace pod lokotom.
+    void GetStats(RtuStats* s);
+
+    uint16_t Id();
+    uint16_t Port();
+
 private:
     static void GeneratorEntry(void* arg);
     static void ServerEntry(void* arg);
-    void Generator();
-    void Server();
-    bool InvariantLocked();
-    RtuConfig cfg;
+
+    // Generator
+    void GeneratorLoop();
+    void MakeEventLocked();
+
+    // Server
+    void ServerLoop();
+    void ServeMaster(TcpConnection& conn);
+    bool ShouldStall();
+    bool HandleEventReq(TcpConnection& conn, uint32_t msgSeq);
+    bool HandleIntegrityReq(TcpConnection& conn, uint32_t msgSeq);
+    bool HandleAck(const uint8_t* payload, uint32_t len);
+
+    uint16_t id;
+    uint16_t port;
+    SimulatorOptions opt;
+    uint32_t pointCount;       // analogne + digitalne
     Event& shutdown;
-    CriticalSection lock;
-    Thread generatorThread, serverThread;
+    Thread generatorThread;
+    Thread serverThread;
     TcpListener listener;
-    PointRecord* points;
-    PointRecord* pointSnapshot;
-    EventRecord* inflightCopy;
-    uint8_t* eventPayload;
-    uint8_t* integrityPayload;
-    EventRing ring, inflight;
-    uint32_t nextSeq, randomState;
-    uint64_t generated, lost, overflows, acked, superseded, requests;
-    bool overflow, connected, started;
+
+    CriticalSection lock;      // stiti sve ispod, do bafera servera
+    PointRecord* points;       // trenutne vrednosti [pointCount]
+    EventRing ring;            // dogadjaji koji jos nisu poslati
+    EventRing inflight;        // poslati, cekaju ACK
+    uint32_t nextSeq;
+    uint32_t randomState;
+    bool overflow;             // bafer se prepunio od poslednjeg integrity-ja
+    bool connected;
+    uint64_t generated;
+    uint64_t lost;
+    uint64_t overflows;
+    uint64_t acked;
+    uint64_t superseded;
+    uint64_t requests;
+
+    // Baferi koje koristi samo serverska nit, alocirani jednom
+    PointRecord* pointsCopy;   // [pointCount]
+    EventRecord* eventsCopy;   // [maxEvents]
+    uint8_t* sendBuf;
+    uint32_t sendBufSize;
 };

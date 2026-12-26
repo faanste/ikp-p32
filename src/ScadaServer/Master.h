@@ -58,6 +58,8 @@ private:
     void DoReconnect(Worker* w, RtuState* rtu);
     bool DoIntegrity(Worker* w, RtuState* rtu);
     bool DoEventPoll(Worker* w, RtuState* rtu);
+    bool RequestSnapshot(Worker* w, RtuState* rtu, uint32_t* snapSeq);
+    bool RequestEvents(Worker* w, RtuState* rtu, MsgHeader* resp, uint16_t* count, uint32_t* lost);
     bool Request(Worker* w, RtuState* rtu, uint8_t reqType, uint8_t respType, MsgHeader* resp);
     bool SendAck(RtuState* rtu, uint32_t lastSeq);
     void FailNet(RtuState* rtu, NetResult r, const char* when);
@@ -67,6 +69,7 @@ private:
     // TI
     void PrinterLoop();
     void PrintOnce(uint64_t intervalMs);
+    void PrintPoints(RtuState* rtu);
 
     MasterOptions opt;
     Event& shutdown;
@@ -82,4 +85,4 @@ private:
     uint64_t startMs;
     uint64_t lastReceivedTotal;   // za racunanje dogadjaja u sekundi (samo TI)
     bool threadsHung;             // neka nit nije zavrsila: objekti se ne brisu
-};
+};

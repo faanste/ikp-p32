@@ -2,14 +2,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
 void PrintClientUsage() {
     printf("Upotreba: OperatorClient [--host H] [--port P] [--summary] [--no-read]\n");
 }
+
 bool ParseClientOptions(int argc, char** argv, ClientOptions* o) {
     o->host = "127.0.0.1";
     o->port = 21000;
     o->summary = false;
     o->noRead = false;
+
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--summary") == 0) {
             o->summary = true;

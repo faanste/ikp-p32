@@ -18,6 +18,7 @@ if "%~1"=="6" set MST=--rtu-count 3 --max-operators 2 --summary
 for %%n in (1 2 3 4 5 6 7) do if "%~1"=="%%n" goto run
 echo Upotreba: %~nx0 broj_scenarija_1_do_7 [Debug^|Release]
 exit /b 2
+
 :run
 start "RTU simulator" cmd /k %BIN%\RtuSimulator.exe %SIM%
 timeout /t 1 /nobreak > nul
@@ -31,16 +32,19 @@ if "%~1"=="3" goto late
 if "%~1"=="5" echo Scenario 5: posle ~10 s Ctrl+C u prozoru "Operater 1", pa gledaj master.
 if "%~1"=="7" echo Scenario 7: posle ~10 s Ctrl+C u prozoru "RTU simulator", pa gledaj operatera.
 exit /b 0
+
 :three
 start "Operater 2" cmd /k %BIN%\OperatorClient.exe
 timeout /t 1 /nobreak > nul
 start "Operater 3" cmd /k %BIN%\OperatorClient.exe
 exit /b 0
+
 :late
 echo Cekam 15 s, pa se prikljucuje drugi operater...
 timeout /t 15 /nobreak > nul
 start "Operater 2" cmd /k %BIN%\OperatorClient.exe
 exit /b 0
+
 :s4
 start "Operater 1" cmd /k %BIN%\OperatorClient.exe --summary
 start "Operater 2 no-read" cmd /k %BIN%\OperatorClient.exe --no-read
