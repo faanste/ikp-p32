@@ -121,4 +121,4 @@ float ByteReader::GetF32() {
 }
 
 uint32_t ByteReader::Remaining() { return len - pos; }
-bool ByteReader::Ok() { return ok; }
+bool ByteReader::Ok() { return ok; }

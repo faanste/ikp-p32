@@ -46,4 +46,4 @@ int main() {
 
     LogColor(tf::FailedTests() == 0 ? LOG_GREEN : LOG_RED, "Palih testova: %d\n", tf::FailedTests());
     return tf::FailedTests();
-}
+}

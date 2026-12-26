@@ -85,4 +85,4 @@ private:
     uint64_t startMs;
     uint64_t lastReceivedTotal;   // za racunanje dogadjaja u sekundi (samo TI)
     bool threadsHung;             // neka nit nije zavrsila: objekti se ne brisu
-};
+};

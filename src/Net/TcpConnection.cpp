@@ -174,4 +174,4 @@ NetResult TcpConnection::RecvAll(uint8_t* buf, uint32_t n, uint32_t timeoutMs) {
         got += (uint32_t)rc;
     }
     return NET_OK;
-}
+}

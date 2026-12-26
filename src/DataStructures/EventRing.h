@@ -1,5 +1,4 @@
 #pragma once
-#pragma once
 #include "Common/EventRecord.h"
 
 // Kruzni bafer dogadjaja (prvi upisan = prvi procitan).
