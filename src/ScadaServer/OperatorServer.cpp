@@ -6,6 +6,7 @@
 // Konstante iz plana (7.2, 7.3)
 static const uint32_t ACCEPT_TIMEOUT_MS = 500;   // TK izmedju provera shutdown-a
 static const uint32_t HELLO_TIMEOUT_MS = 2000;   // koliko se ceka OP_HELLO
+static const uint32_t HELLO_STEP_MS = 100;       // korak cekanja, izmedju provera shutdown-a
 static const uint32_t SEND_TIMEOUT_MS = 500;     // spor operater se izbacuje
 static const uint32_t SEND_BUFFER = 65536;       // manji bafer: spor operater se ranije primeti
 static const uint32_t NOTIFY_MS = 1000;          // period slanja promena
@@ -115,8 +116,15 @@ void OperatorServer::AcceptLoop() {
 // Ceka OP_HELLO i dodaje operatera u listu. Vraca false ako je odbijen.
 // TK nikad nista ne salje: na jednom soketu uvek pise samo TN.
 bool OperatorServer::AddOperator(Operator* op) {
-    MsgHeader h;
-    NetResult r = RecvMsg(op->conn, &h, NULL, 0, HELLO_TIMEOUT_MS);
+    // Cekamo u kratkim koracima, da TK i tokom cekanja izadje za <= 500 ms (plan 8.1)
+    uint64_t start = NowMonoMs();
+    NetResult r = NET_TIMEOUT;
+    while (r == NET_TIMEOUT && NowMonoMs() - start < HELLO_TIMEOUT_MS) {
+        if (shutdown.Wait(0)) return false;
+        r = op->conn.WaitReadable(HELLO_STEP_MS);
+    }
+    MsgHeader h = MakeHeader(0, 0, 0, 0);
+    if (r == NET_OK) r = RecvMsg(op->conn, &h, NULL, 0, HELLO_STEP_MS);
     if (r != NET_OK || h.type != MSG_OP_HELLO) {
         if (!shutdown.Wait(0)) LogColor(LOG_YELLOW, "Operater odbijen: nije poslao OP_HELLO\n");
         return false;

@@ -20,3 +20,5 @@ umdh_*.txt
 *.blg
 *.7z
 *.zip
+# Testovi gasenja
+shutdown_logs/

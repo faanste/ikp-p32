@@ -5,6 +5,7 @@
 
 static const uint32_t GENERATOR_MS = 10;         // takt generatora
 static const uint32_t WAIT_MS = 500;             // cekanje izmedju provera shutdown-a
+static const uint32_t SEND_TIMEOUT_MS = 2000;    // ni send ne sme da ceka beskonacno
 static const uint32_t BURST_PERIOD_MS = 20000;   // --burst: na svakih 20 s
 static const uint32_t BURST_LENGTH_MS = 2000;    // traje 2 s
 
@@ -173,6 +174,7 @@ void Rtu::ServerLoop() {
         TcpConnection conn;
         if (listener.Accept(&conn, WAIT_MS) != NET_OK) continue;
         conn.SetNoDelay();
+        conn.SetSendTimeout(SEND_TIMEOUT_MS);
         {
             ScopedLock g(lock);
             connected = true;

@@ -130,6 +130,10 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="FunctionalTests.cpp" />
+    <ClCompile Include="ShutdownTests.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ShutdownTests.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Common\Common.vcxproj">

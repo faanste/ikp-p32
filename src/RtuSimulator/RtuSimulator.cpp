@@ -7,7 +7,7 @@
 #include "Common/Time.h"
 #include "Net/WsaInit.h"
 #include <string.h>
-#include <crtdbg.h>
+#include "Common/LeakCheck.h"
 
 static const uint32_t PRINT_MS = 2000;
 static const uint32_t STOP_TIMEOUT_MS = 5000;   // ukupno za Join svih niti
@@ -125,8 +125,8 @@ static int Run(const SimulatorOptions& o) {
 }
 
 int main(int argc, char** argv) {
-    // Na kraju rada ispisuje curenje memorije u Output prozor
-    _CrtSetDbgFlag(_CrtSetDbgFlag(_CRTDBG_REPORT_FLAG) | _CRTDBG_LEAK_CHECK_DF);
+    // Na kraju rada ispisuje curenje memorije (samo Debug)
+    EnableLeakCheck();
     SimulatorOptions o;
     if (!ParseOptions(argc, argv, &o)) {
         PrintUsage();

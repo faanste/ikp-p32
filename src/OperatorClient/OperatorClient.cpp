@@ -5,7 +5,7 @@
 #include "Client.h"
 #include "Common/Log.h"
 #include "Net/WsaInit.h"
-#include <crtdbg.h>
+#include "Common/LeakCheck.h"
 
 static Event* g_shutdown = NULL;
 
@@ -23,8 +23,8 @@ static BOOL WINAPI ConsoleHandler(DWORD type) {
 }
 
 int main(int argc, char** argv) {
-    // Na kraju rada ispisuje curenje memorije u Output prozor
-    _CrtSetDbgFlag(_CrtSetDbgFlag(_CRTDBG_REPORT_FLAG) | _CRTDBG_LEAK_CHECK_DF);
+    // Na kraju rada ispisuje curenje memorije (samo Debug)
+    EnableLeakCheck();
     ClientOptions o;
     if (!ParseClientOptions(argc, argv, &o)) {
         PrintClientUsage();

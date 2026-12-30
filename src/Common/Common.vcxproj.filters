@@ -39,6 +39,15 @@
     <ClInclude Include="EventRecord.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="LeakCheck.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="LeakCheck.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="LeakCheck.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Common.cpp">

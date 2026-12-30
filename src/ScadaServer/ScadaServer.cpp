@@ -3,9 +3,11 @@
 
 #include "MasterOptions.h"
 #include "Master.h"
+#include "Common/LeakCheck.h"
 #include "Common/Log.h"
 #include "Net/WsaInit.h"
-#include <crtdbg.h>
+
+static const uint32_t MAIN_WAIT_MS = 500;   // nijedno cekanje nije beskonacno (plan 8.1)
 
 static Event* g_shutdown = NULL;
 
@@ -42,7 +44,7 @@ static int Run(const MasterOptions& o) {
         Master master(o, shutdown);
         if (master.Start()) {
             // main samo ceka gasenje; ceo posao rade TR, TW i TI
-            shutdown.Wait(INFINITE);
+            while (!shutdown.Wait(MAIN_WAIT_MS)) {}
             LogColor(LOG_CYAN, "Gasenje mastera...\n");
         }
         else {
@@ -58,8 +60,8 @@ static int Run(const MasterOptions& o) {
 }
 
 int main(int argc, char** argv) {
-    // Na kraju rada ispisuje curenje memorije u Output prozor
-    _CrtSetDbgFlag(_CrtSetDbgFlag(_CRTDBG_REPORT_FLAG) | _CRTDBG_LEAK_CHECK_DF);
+    // Na kraju rada ispisuje curenje memorije (samo Debug)
+    EnableLeakCheck();
     MasterOptions o;
     if (!ParseMasterOptions(argc, argv, &o)) {
         PrintMasterUsage();

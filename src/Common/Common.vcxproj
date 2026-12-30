@@ -149,6 +149,9 @@
     <ClInclude Include="Thread.h" />
     <ClInclude Include="Time.h" />
     <ClInclude Include="EventRecord.h" />
+    <ClInclude Include="LeakCheck.h" />
+    <ClInclude Include="LeakCheck.h" />
+    <ClInclude Include="LeakCheck.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Common.cpp" />

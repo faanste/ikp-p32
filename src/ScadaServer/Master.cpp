@@ -9,7 +9,7 @@
 static const uint32_t TIMER_TICK_MS = 100;        // takt TR-a
 static const uint32_t PRINT_MS = 2000;            // TI ispis
 static const uint32_t POP_TIMEOUT_MS = 500;       // TW ceka posao najvise ovoliko
-static const uint32_t CONNECT_TIMEOUT_MS = 1000;  // Connect u RECONNECT poslu
+static const uint32_t CONNECT_TIMEOUT_MS = 800;   // Connect u RECONNECT poslu; < 1 s zbog gasenja (8.3, test 2)
 static const uint32_t MIN_BACKOFF_MS = 1000;
 static const uint32_t MAX_BACKOFF_MS = 10000;
 static const uint32_t MAX_ROUNDS = 10;            // najvise krugova MORE po jednom poslu
@@ -287,6 +287,7 @@ void Master::DoReconnect(Worker* w, RtuState* rtu) {
     }
 
     rtu->conn.SetNoDelay();
+    rtu->conn.SetSendTimeout(opt.timeoutMs);   // ni send ne sme da ceka beskonacno
     {
         ScopedLock g(rtu->cs);
         rtu->online = true;

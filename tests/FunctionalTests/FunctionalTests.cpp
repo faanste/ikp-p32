@@ -1,4 +1,5 @@
 #include "TestFramework.h"
+#include "ShutdownTests.h"
 #include "Net/WsaInit.h"
 #include "Net/TcpConnection.h"
 #include "Protocol/MsgIO.h"
@@ -309,7 +310,10 @@ TEST(Rtu_ShutdownIsFastAndClean) {
     ASSERT_TRUE(h.NoInvariantFailure());
 }
 
-int main() {
+int main(int argc, char** argv) {
+    // --shutdown, --start-stop i --soak su testovi gasenja iz Faze 8 (ShutdownTests.cpp)
+    if (argc > 1) return RunShutdownMode(argc, argv);
+
     WsaInit wsa;
     if (!wsa.Ok()) return 2;
     char module[MAX_PATH];
